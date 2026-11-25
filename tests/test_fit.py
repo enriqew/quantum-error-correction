@@ -32,19 +32,23 @@ def test_stderr_covers_the_truth_at_its_nominal_rate():
     pulls = []
     for _ in range(400):
         k = rng.binomial(SHOTS, p)
-        est = fit_eps(ROUNDS, k, [SHOTS] * len(ROUNDS))
+        est = fit_eps(ROUNDS, k, [SHOTS] * len(ROUNDS), inflate=False)
         pulls.append((est.value - eps) / est.stderr)
     pulls = np.array(pulls)
     assert abs(pulls.mean()) < 0.2
     assert 0.85 < pulls.std() < 1.15
 
 
-def test_handles_points_where_the_code_has_stopped_working():
-    # d3-like: ε = 0.7% for 250 rounds leaves fidelity near zero, and sampling can push it below.
-    rng = np.random.default_rng(3)
+def test_drops_points_without_positive_fidelity():
+    # The last point has p_L above 0.5: no logarithm, so it is left out, not clipped.
     eps = 7e-3
-    est = fit_eps(ROUNDS, rng.binomial(SHOTS, p_logical(eps, ROUNDS)), [SHOTS] * len(ROUNDS))
-    assert abs(est.value - eps) < 4 * est.stderr
+    k = list(p_logical(eps, ROUNDS[:-1]) * SHOTS) + [25_100]
+    assert fit_eps(ROUNDS, k, [SHOTS] * len(ROUNDS)).value == pytest.approx(eps, rel=1e-9)
+
+
+def test_needs_two_usable_points():
+    with pytest.raises(ValueError):
+        fit_eps([10, 20], [100, 26_000], [50_000, 50_000])
 
 
 def test_lambda_from_exact_geometric_suppression():

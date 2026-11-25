@@ -4,7 +4,7 @@ A memory experiment run for t cycles ends with a logical error with probability 
 fidelity F(t) = 1 - 2 p_L(t) decays as A (1 - 2ε)^t, where ε is the logical error per cycle and A
 absorbs state preparation and measurement. One point alone gives
 ε = ½(1 - (1 - 2 p_L)^(1/t)) (paper, section VI.2). Over several round counts, ln F is linear in
-t with slope ln(1 - 2ε); the fit itself is done on p_L (see `fit_eps`).
+t with slope ln(1 - 2ε), fitted by weighted least squares with binomial uncertainties.
 
 Λ is the factor by which ε falls when the distance grows by two: a weighted linear regression of
 ln ε_d on (d + 1) / 2, slope m = -ln Λ (paper, section VI.1).
@@ -15,7 +15,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.optimize import curve_fit
 
 
 @dataclass(frozen=True)
@@ -39,40 +38,38 @@ def _weighted_line(x: np.ndarray, y: np.ndarray, sigma: np.ndarray) -> tuple[np.
     return coef, cov
 
 
-def fit_eps(rounds, errors, shots) -> Estimate:
+def fit_eps(rounds, errors, shots, inflate: bool = True) -> Estimate:
     """Fit ε from (rounds, logical errors, shots) of one code and basis.
 
-    The model p_L(t) = ½(1 - A (1 - 2ε)^t) is fitted to p_L directly, by weighted nonlinear least
-    squares with binomial uncertainties. Fitting ln(1 - 2 p_L) instead would be linear, but at a
-    small distance and 250 rounds p_L reaches 0.5 within sampling noise, the fidelity can come out
-    zero or negative, and its logarithm is undefined exactly where the code has stopped working.
+    As the paper does (supplement, section VI.A): a line fitted to ln(1 - 2 p_L) against t,
+    weighted by binomial uncertainties, slope ln(1 - 2ε). Points whose fidelity 1 - 2 p_L is not
+    positive have no logarithm: at a small distance, many rounds and a weaker decoder, p_L reaches
+    0.5 within sampling noise. They are dropped, and the fit needs two points left.
+
+    With `inflate`, the uncertainty is widened by the excess residuals, as the paper does to account
+    for device drift over the sweep: by the square root of the reduced chi-squared, when above one.
     """
     t = np.asarray(rounds, dtype=float)
     k = np.asarray(errors, dtype=float)
     n = np.asarray(shots, dtype=float)
-    if t.size < 2:
-        raise ValueError("fitting ε needs at least two round counts")
     p = k / n
-    # A point with zero errors would get zero variance, so p is floored at half an error.
-    p_w = np.clip(p, 0.5 / n, 1.0 - 0.5 / n)
-    sigma = np.sqrt(p_w * (1.0 - p_w) / n)
-
-    # Start from the log-linear fit over the points whose fidelity is clearly positive.
-    good = (1.0 - 2.0 * p) > 0.1
-    if good.sum() >= 2:
-        slope, intercept = np.polyfit(t[good], np.log(1.0 - 2.0 * p[good]), 1)
-        start = (float(np.exp(intercept)), float(0.5 * (1.0 - np.exp(slope))))
-    else:
-        start = (1.0, 0.01)
-
-    def model(tt, amp, eps):
-        return 0.5 * (1.0 - amp * (1.0 - 2.0 * eps) ** tt)
-
-    (_amp, eps), cov = curve_fit(
-        model, t, p, p0=start, sigma=sigma, absolute_sigma=True,
-        bounds=([0.0, 0.0], [1.5, 0.5]),
-    )
-    return Estimate(float(eps), float(np.sqrt(cov[1, 1])))
+    fidelity = 1.0 - 2.0 * p
+    keep = fidelity > 0
+    if keep.sum() < 2:
+        raise ValueError("fitting ε needs at least two round counts with positive fidelity")
+    t, p, n, fidelity = t[keep], p[keep], n[keep], fidelity[keep]
+    # var(F) = 4 p (1 - p) / n; var(ln F) = var(F) / F^2. A point with zero errors would get zero
+    # variance, so p is floored at half an error for the weight only.
+    p_w = np.maximum(p, 0.5 / n)
+    sigma = np.sqrt(4.0 * p_w * (1.0 - p_w) / n) / fidelity
+    y = np.log(fidelity)
+    coef, cov = _weighted_line(t, y, sigma)
+    slope, dslope = coef[1], float(np.sqrt(cov[1, 1]))
+    if inflate and t.size > 2:
+        chi2 = float((((y - (coef[0] + slope * t)) / sigma) ** 2).sum())
+        dslope *= max(1.0, np.sqrt(chi2 / (t.size - 2)))
+    eps = 0.5 * (1.0 - np.exp(slope))
+    return Estimate(float(eps), float(0.5 * np.exp(slope) * dslope))
 
 
 def fit_lambda(distances, eps, eps_stderr) -> Estimate:
