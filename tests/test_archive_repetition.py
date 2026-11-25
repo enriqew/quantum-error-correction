@@ -35,3 +35,16 @@ def test_cut_has_the_detectors_of_a_distance_d_code(sample, d):
     for cut in (subcode.Cut(d, 0), subcode.Cut(d, 29 - d)):
         sub = subcode.cut_circuit(sample.circuit, order, cut)
         assert sub.num_detectors == (d - 1) * 1001 + (d - 1)
+
+
+def test_column_selection_and_one_pass_observables_equal_a_recomputed_cut(sample):
+    order = subcode.chain(sample)
+    cut = subcode.Cut(7, 11)
+    sub = subcode.cut_circuit(sample.circuit, order, cut)
+    dets, flips = subcode.detection_events(sample, sub)
+    cols = subcode.cut_detector_indices(sample.circuit, order, cut)
+    fast = subcode.select_detectors(sample.detection_events(), cols, sample.circuit.num_detectors)
+    assert np.array_equal(fast, dets)
+    all_flips = subcode.data_qubit_flips(sample)
+    assert np.array_equal(all_flips[:, cut.start + cut.distance - 1], flips)
+    assert np.array_equal(all_flips[:, -1], sample.obs_flips_actual())

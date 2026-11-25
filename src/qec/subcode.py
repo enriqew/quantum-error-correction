@@ -87,3 +87,57 @@ def detection_events(exp: Experiment, sub: stim.Circuit) -> tuple[np.ndarray, np
     )
     flips = np.unpackbits(obs, axis=1, count=1, bitorder="little")[:, 0].astype(bool)
     return dets, flips
+
+
+def cut_detector_indices(circuit: stim.Circuit, order: list[tuple[int, int]], cut: Cut) -> np.ndarray:
+    """Indices, in the full circuit, of the detectors a cut keeps (in the same order)."""
+    keep = set(order[2 * cut.start : 2 * (cut.start + cut.distance) - 1])
+    kept, index = [], 0
+    for inst in circuit.flattened():
+        if inst.name == "DETECTOR":
+            args = inst.gate_args_copy()
+            if {(int(args[i]), int(args[i + 1])) for i in range(0, len(args), 3)} <= keep:
+                kept.append(index)
+            index += 1
+    return np.array(kept, dtype=np.int64)
+
+
+def data_qubit_flips(exp: Experiment) -> np.ndarray:
+    """(shots, data qubits along the chain) bool: each data qubit's observable flip.
+
+    One Stim pass over the raw measurements, with one observable per data qubit and no detectors,
+    gives every cut's observable at once (a cut's observable is its last data qubit).
+    """
+    circuit = exp.circuit
+    order = chain(exp)
+    data = order[0::2]
+    index_of = {tuple(int(v) for v in xy): q for q, xy in circuit.get_final_qubit_coordinates().items()}
+    out = stim.Circuit()
+    last_m: list[int] | None = None
+    for inst in circuit.flattened():
+        if inst.name in ("DETECTOR", "OBSERVABLE_INCLUDE"):
+            continue
+        out.append(inst)
+        if inst.name == "M":
+            last_m = [t.value for t in inst.targets_copy()]
+    assert last_m is not None
+    for k, xy in enumerate(data):
+        offset = len(last_m) - last_m.index(index_of[xy])
+        out.append("OBSERVABLE_INCLUDE", [stim.target_rec(-offset)], k)
+    meas = packed_b8(exp.read("measurements.b8"), exp.shots, circuit.num_measurements)
+    sweep = packed_b8(exp.read("sweep_bits.b8"), exp.shots, circuit.num_sweep_bits)
+    _, obs = out.compile_m2d_converter().convert(
+        measurements=meas, sweep_bits=sweep, separate_observables=True, bit_packed=True
+    )
+    return np.unpackbits(obs, axis=1, count=len(data), bitorder="little").astype(bool)
+
+
+def select_detectors(packed: np.ndarray, columns: np.ndarray, num_bits: int, chunk: int = 10_000):
+    """Packed detection events restricted to some detector columns, a block of shots at a time
+    (a full 100,000-shot sample unpacked would be 2.8 GB)."""
+    width = (len(columns) + 7) // 8
+    out = np.empty((packed.shape[0], width), dtype=np.uint8)
+    for s in range(0, packed.shape[0], chunk):
+        bits = np.unpackbits(packed[s : s + chunk], axis=1, count=num_bits, bitorder="little")
+        out[s : s + chunk] = np.packbits(bits[:, columns], axis=1, bitorder="little")
+    return out
