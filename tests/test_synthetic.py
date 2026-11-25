@@ -74,3 +74,19 @@ def test_correlated_matching_does_not_do_worse(tmp_path):
 def test_rejects_a_truncated_file():
     with pytest.raises(ValueError):
         unpack_b8(b"\x00" * 7, shots=4, bits=12)
+
+
+def test_catalog_has_one_row_per_experiment_and_scores_stored_predictions(tmp_path):
+    from qec import catalog
+
+    write_sweep(tmp_path / "arch", [3], [5, 10], 0.004, 2_000, seed=13)
+    src = Source(tmp_path / "arch")
+    exp = src.experiments()[0]
+    decoded = decode(exp, PRIOR)
+    stored = tmp_path / "arch" / exp.path / "decoding_results" / decoded.pathway
+    stored.mkdir(parents=True)
+    (stored / "obs_flips_predicted.b8").write_bytes(decoded.predictions.tobytes())
+    cat, err = catalog.build(tmp_path / "arch")
+    assert cat.num_rows == 2
+    assert set(cat.column("shots").to_pylist()) == {2_000}
+    assert err.num_rows == 1 and err.column("pathway")[0].as_py() == "pymatching_with_true_prior"
