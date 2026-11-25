@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import argparse
 
-from qec import catalog, run
+from qec import catalog, repetition, run
 from qec.config import data_dir
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="qec")
-    parser.add_argument("stage", choices=["catalog", "decode"])
+    parser.add_argument("stage", choices=["catalog", "decode", "repetition"])
     parser.add_argument("archive", help="file name under <QEC_DATA_DIR>/raw/")
     parser.add_argument("--workers", type=int, default=None)
     args = parser.parse_args()
@@ -22,6 +22,8 @@ def main() -> None:
     if args.stage == "catalog":
         for path in catalog.write(archive, root / "results"):
             print(path)
+    elif args.stage == "repetition":
+        print(repetition.run(archive, root, workers=args.workers))
     else:
         print(run.run(archive, root, workers=args.workers))
 
