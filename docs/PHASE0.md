@@ -61,19 +61,30 @@ The RL prior was optimised on the 13-round d3 and d5 data, which explains Libra'
 
 ## The fit, from the paper
 
-- **Per experiment:** `p_L` is the fraction of shots where predicted and actual flips differ.
-  Section VI.2: `p_L = ½(1 − (1 − 2ε_d)^t)`.
-- **Per code and basis:** ε_d is fitted over rounds up to 250, each code and basis separately (Fig. 1c
-  caption), then averaged over X and Z.
-- **Per distance:** the mean over the 9 d3 and the 4 d5 patches of their separate fits (Fig. 1d
-  caption).
-- **Λ:** linear regression of `ln ε_d` on `(d + 1) / 2`, weighted by the uncertainty of each ε_d;
-  slope `m = −ln Λ`, `Λ = e^(−m)`, `δΛ = e^(−m) δm` (section VI.1).
-- **Uncertainty per point:** binomial, propagated.
+Confirmed 2026-11-25 against the supplement, section VI.A, and Table S1:
 
-**Still to confirm before phase 4** (the part of the paper read so far did not state them verbatim):
-which round counts the fit excludes (1 and 13 are likely, since 13 trained the prior), the exact fit
-model per code, and the ε3 and ε5 values per decoder in the supplement's Table S1.
+- **Per code and basis:** a line fitted to ln(1 − 2 p_L) against the number of cycles, each point
+  with binomial uncertainty √(p_L(1 − p_L)/N). The residuals exceed sampling noise (device drift
+  over the sweep), and the paper widens ε's uncertainty by them; here, by the square root of the
+  reduced chi-squared. Points with no positive fidelity have no logarithm and are dropped: none for
+  Libra, two for Google's correlated matching with the SI1000 prior.
+- **Rounds:** 10 and 30 to 250. The 13-round runs trained the RL prior and Libra has no predictions
+  for them or for the single-round runs.
+- **Averages:** over X and Z, then over the patches of a distance, uncertainty √(Σσᵢ²)/n.
+- **Λ:** weighted regression of ln ε_d on (d + 1)/2, Λ = e^(−m), δΛ = e^(−m) δm.
+
+**Result on Libra's own predictions**, against Table S1:
+
+| | This pipeline | Table S1 |
+|---|---|---|
+| ε3 | (7.116 ± 0.063) × 10⁻³ | (7.12 ± 0.06) × 10⁻³ |
+| ε5 | (3.494 ± 0.040) × 10⁻³ | (3.49 ± 0.04) × 10⁻³ |
+| ε7 | (1.711 ± 0.034) × 10⁻³ | (1.71 ± 0.03) × 10⁻³ |
+| Λ | 2.038 ± 0.020 | 2.04 ± 0.02 |
+
+Equal to every digit published, uncertainties included. A nonlinear fit of p_L directly was tried
+first and gave ε3 = 7.30 × 10⁻³, three of the paper's standard errors off: the procedure matters at
+d3, where fidelity at 250 rounds is down to 0.0025.
 
 ## The repetition code (phase 5)
 
@@ -97,7 +108,9 @@ Reading them sample by sample out of the zip, never unpacked to disk, is require
 its floor near 10⁻¹⁰ appears from d = 15, so the smaller codes come from subsampling the d29 chain:
 a run of consecutive data qubits and the measure qubits between them is a smaller repetition code
 on the same shots. Building those sub-codes, their detection events and their error models is
-phase 5's main work, and how the paper chose its sub-chains is to read in its supplement first.
+phase 5's main work. The paper follows Chen et al., Nature 595, 383 (2021) for the subsampling,
+averages over subsamples, takes ε from the single 1,000-cycle point (ε = ½(1 − (1 − 2p_L)^(1/1000))),
+fits Λ per basis over d = 5 to 11 and reports (Λx + Λz)/2 with uncertainty |Λx − Λz|/2.
 
 **From the paper, section IV:** decoded with minimum-weight perfect matching. Λ = 8.4 ± 0.1 over
 d = 5 to 11 (Λx = 8.27 ± 0.02, Λz = 8.55 ± 0.02), an apparent logical error floor near 10⁻¹⁰ from
