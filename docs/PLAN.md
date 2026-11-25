@@ -136,7 +136,7 @@ the paper's Λ = 8.4 ± 0.1 directly.
 | 2 | Catalog and ingest of the 105Q archive | `ingest_counts` holds |
 | 3 | Decode the 105Q archive with PyMatching, both priors, across processes | `decode_complete` and `decode_deterministic` hold; wall time and throughput recorded |
 | 4 | Fit `ε_d` and Λ for every pathway, Google's and PyMatching's. First confirm the fit details `docs/PHASE0.md` leaves open | `lambda_above_one` and `paper_libra` hold |
-| 5 | Repetition code archive, 65 GB: verify, read its README, stream ingest, decode to distance 29 | Λ within the paper's 8.4 ± 0.1, and the floor near 10⁻¹⁰ seen or its absence explained |
+| 5 | Repetition code archive, 65 GB (verified 2026-11-25): sub-codes of d5 to d29 cut from the d29 chain, as the paper did, decoded sample by sample out of the zip | Λ within the paper's 8.4 ± 0.1, and the floor near 10⁻¹⁰ seen or its absence explained |
 | 6 | Export, README with results | All section 5 checks hold and the JSON is written |
 
 Long runs are started detached from the terminal, so a closed session does not kill them, and each
