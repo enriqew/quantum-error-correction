@@ -55,3 +55,31 @@ def write_sweep(root: Path, distances, rounds, p: float, shots: int, seed: int =
     for i, d in enumerate(distances):
         for j, r in enumerate(rounds):
             write_experiment(root, d, r, p, shots, seed=seed + 1000 * i + j)
+
+
+def threshold_lambdas(
+    root: Path, distances=(3, 5, 7), rounds=(5, 10, 15, 20), shots: int = 20_000, seed: int = 11
+):
+    """Λ on Stim-generated codes below (p = 0.002) and above (p = 0.015) threshold.
+
+    The pipeline under test reads, decodes and fits these exactly as it does the archive. A larger
+    code must fail less below threshold (Λ > 1) and more above it (Λ < 1).
+    """
+    from collections import defaultdict
+
+    from qec.decode import decode, logical_errors
+    from qec.experiment import Source
+    from qec.fit import fit_eps, fit_lambda
+
+    out = {}
+    for p in (0.002, 0.015):
+        base = root / f"p{p:g}"
+        write_sweep(base, distances, rounds, p, shots, seed=seed)
+        by_d = defaultdict(list)
+        for exp in Source(base).experiments():
+            k = logical_errors(exp.obs_flips_actual(), decode(exp, PRIOR).flips(exp.shots))
+            by_d[exp.distance].append((exp.rounds, k, exp.shots))
+        fits = {d: fit_eps(*zip(*sorted(rows))) for d, rows in by_d.items()}
+        d = sorted(fits)
+        out[p] = fit_lambda(d, [fits[x].value for x in d], [fits[x].stderr for x in d])
+    return out

@@ -5,41 +5,20 @@ per cycle, so Λ > 1; above it, the larger code fails more, so Λ < 1. A pipelin
 detection events, mixes up shots or fits the wrong quantity loses that crossing.
 """
 
-from collections import defaultdict
-
 import numpy as np
 import pytest
 import stim
 
 from qec.decode import decode, logical_errors, write
 from qec.experiment import Source, unpack_b8
-from qec.fit import fit_eps, fit_lambda
-from qec.synthetic import PRIOR, write_sweep
-
-DISTANCES = [3, 5, 7]
-ROUNDS = [5, 10, 15, 20]
-SHOTS = 20_000
+from qec.synthetic import PRIOR, threshold_lambdas, write_sweep
 
 
-def lambda_at(tmp_path, p):
-    write_sweep(tmp_path, DISTANCES, ROUNDS, p, SHOTS, seed=11)
-    by_d = defaultdict(list)
-    for exp in Source(tmp_path).experiments():
-        k = logical_errors(exp.obs_flips_actual(), decode(exp, PRIOR).flips(exp.shots))
-        by_d[exp.distance].append((exp.rounds, k, exp.shots))
-    fits = {d: fit_eps(*zip(*sorted(rows))) for d, rows in by_d.items()}
-    d = sorted(fits)
-    return fit_lambda(d, [fits[x].value for x in d], [fits[x].stderr for x in d])
-
-
-def test_below_threshold_bigger_codes_fail_less(tmp_path):
-    lam = lambda_at(tmp_path, 0.002)
-    assert lam.value - 3 * lam.stderr > 1
-
-
-def test_above_threshold_bigger_codes_fail_more(tmp_path):
-    lam = lambda_at(tmp_path, 0.015)
-    assert lam.value + 3 * lam.stderr < 1
+def test_lambda_crosses_one_at_threshold(tmp_path):
+    lams = threshold_lambdas(tmp_path)
+    below, above = lams[0.002], lams[0.015]
+    assert below.value - 3 * below.stderr > 1
+    assert above.value + 3 * above.stderr < 1
 
 
 def test_b8_reading_matches_stim(tmp_path):
