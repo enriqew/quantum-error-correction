@@ -28,7 +28,9 @@ class Decoded:
 
 
 def pathway_name(prior: str, correlated: bool) -> str:
-    return f"pymatching{'_correlated' if correlated else ''}_with_{prior}"
+    """`pymatching[_correlated]_with_<prior name>`, the prior named as Google names it:
+    `correlated_matching_decoder_with_si1000_prior` gives `pymatching_with_si1000_prior`."""
+    return f"pymatching{'_correlated' if correlated else ''}_with_{prior.split('_with_')[-1]}"
 
 
 def decode(exp: Experiment, prior: str, correlated: bool = False) -> Decoded:
