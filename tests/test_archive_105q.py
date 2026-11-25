@@ -1,41 +1,39 @@
 """Against Google's 105-qubit archive, when it is present under QEC_DATA_DIR.
 
-The paper (section II) gives ε7 = (1.71 ± 0.03) × 10⁻³ for its ensembled matching decoder, the
-archive's Libra pathway. Fitting Libra's own predictions here must land on it: this checks the
-reading of the archive and the fit, not any decoder of this project.
+The supplement's Table S1 gives, for Libra (the paper's ensembled matching synthesis decoder):
+ε3 = (7.12 ± 0.06), ε5 = (3.49 ± 0.04), ε7 = (1.71 ± 0.03) × 10⁻³, and the main text Λ = 2.04 ±
+0.02. Libra's own predictions, scored and fitted here, must give those within their uncertainty:
+this checks the reading of the archive and the analysis, not any decoder of this project.
 """
 
-import numpy as np
 import pytest
 
+from qec import analysis, catalog
 from qec.config import ARCHIVE_105Q, raw_archive
-from qec.decode import logical_errors
-from qec.experiment import Source
-from qec.fit import fit_eps
 
 LIBRA = "libra_decoder_with_rl_optimized_prior"
+PAPER = {3: (7.12e-3, 0.06e-3), 5: (3.49e-3, 0.04e-3), 7: (1.71e-3, 0.03e-3)}
 archive = raw_archive(ARCHIVE_105Q)
 pytestmark = pytest.mark.skipif(archive is None, reason="105Q archive not under QEC_DATA_DIR/raw")
 
 
 @pytest.fixture(scope="module")
-def source():
-    return Source(archive)
+def tables():
+    return catalog.build(archive)
 
 
-def test_archive_has_420_experiments_of_50000_shots(source):
-    exps = source.experiments()
-    assert len(exps) == 420
-    assert {e.shots for e in exps} == {50_000}
+def test_archive_has_420_experiments_of_50000_shots(tables):
+    cat, _ = tables
+    assert cat.num_rows == 420
+    assert set(cat.column("shots").to_pylist()) == {50_000}
 
 
-def test_libra_distance_7_matches_the_paper(source):
-    per_basis = []
-    for basis in ("X", "Z"):
-        rows = sorted(
-            (e.rounds, logical_errors(e.obs_flips_actual(), e.obs_flips_predicted(LIBRA)), e.shots)
-            for e in source.experiments()
-            if e.patch == "d7_at_q6_7" and e.basis == basis and e.has_predictions(LIBRA)
-        )
-        per_basis.append(fit_eps(*zip(*rows)).value)
-    assert np.mean(per_basis) == pytest.approx(1.71e-3, abs=0.03e-3)
+def test_libra_matches_table_s1(tables):
+    eps = analysis.per_distance(*tables)[LIBRA]
+    for d, (value, err) in PAPER.items():
+        assert eps[d].value == pytest.approx(value, abs=err), f"d{d}"
+
+
+def test_libra_lambda_matches_the_paper(tables):
+    lam = analysis.lambdas(analysis.per_distance(*tables))[LIBRA]
+    assert lam.value == pytest.approx(2.04, abs=0.02)
