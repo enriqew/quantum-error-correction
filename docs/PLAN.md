@@ -1,11 +1,10 @@
 # Plan
 
-**Status (2026-11-24):** phases 0 and 1 done. Phase 0 (`docs/PHASE0.md`): the 5.7 GB archive is
-downloaded and verified, and its contents change sections 1, 6 and 7 below **(changed)**. Phase 1:
-on Stim-generated codes the pipeline finds Λ = 4.2 ± 0.5 at p = 0.002 and Λ = 0.785 ± 0.011 at
-p = 0.015, either side of threshold as it must. Ahead of phase 4, Libra's own d7 predictions fitted
-here give ε7 = 1.711 × 10⁻³ (X 1.859, Z 1.564), the paper's (1.71 ± 0.03) × 10⁻³. The 65 GB
-archive is still downloading. Phase 2 is next.
+**Status (2026-11-25):** phases 0 to 4 done for the 105-qubit archive; phase 5 (repetition code)
+next. Libra's own predictions, fitted here, equal the supplement's Table S1 to every published digit
+(`docs/PHASE0.md`). PyMatching ran on all 21 million shots with both of Google's priors, plain and
+correlated: correlated with the RL prior gives ε7 = 0.221%, against 0.209% for Google's correlated
+matching and 0.171% for Libra (`docs/RESULTS_105Q.md`). Both archives are downloaded and verified.
 
 The pipeline decodes Google Quantum AI's published surface code and repetition code experiments with
 an open decoder and rebuilds the curve of logical error against code distance. The paper's figures
@@ -133,9 +132,9 @@ the paper's Λ = 8.4 ± 0.1 directly.
 |---|---|---|
 | 0 | Download the 5.7 GB archive, verify md5, read its README and the paper's methods | Done 2026-11-24: `docs/PHASE0.md` |
 | 1 | `synthetic_recovery`: Stim-generated rotated surface code at d3/d5/d7, sampled, decoded and fitted by the pipeline | Done 2026-11-24: Λ above 1 below threshold and below 1 above it, each by more than 3 standard errors (`tests/test_synthetic.py`) |
-| 2 | Catalog and ingest of the 105Q archive | `ingest_counts` holds |
-| 3 | Decode the 105Q archive with PyMatching, both priors, across processes | `decode_complete` and `decode_deterministic` hold; wall time and throughput recorded |
-| 4 | Fit `ε_d` and Λ for every pathway, Google's and PyMatching's. First confirm the fit details `docs/PHASE0.md` leaves open | `lambda_above_one` and `paper_libra` hold |
+| 2 | **(changed)** Catalog of both archives as Parquet, and Google's predictions scored. Shots are not copied to Parquet: the decoder reads them packed straight from the zip, and `packed_b8` refuses any file whose size is not shots × bytes per shot | Done 2026-11-25 |
+| 3 | Decode the 105Q archive with PyMatching, both priors, plain and correlated, across processes | Done 2026-11-25: 1,680 decodes, 24 min on 15 processes, 12 random tasks redecoded identically |
+| 4 | Fit `ε_d` and Λ for every pathway, Google's and PyMatching's | Done 2026-11-25: `paper_libra` holds (`tests/test_archive_105q.py`), Λ above 1 for all nine pathways |
 | 5 | Repetition code archive, 65 GB (verified 2026-11-25): sub-codes of d5 to d29 cut from the d29 chain, as the paper did, decoded sample by sample out of the zip | Λ within the paper's 8.4 ± 0.1, and the floor near 10⁻¹⁰ seen or its absence explained |
 | 6 | Export, README with results | All section 5 checks hold and the JSON is written |
 
