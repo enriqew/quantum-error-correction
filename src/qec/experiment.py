@@ -74,8 +74,11 @@ class Experiment:
     source: Source
     path: str
 
-    def _read(self, name: str) -> bytes:
+    def read(self, name: str) -> bytes:
+        """A file of this experiment, by its name inside the experiment's directory."""
         return self.source.read(f"{self.path}/{name}")
+
+    _read = read
 
     @cached_property
     def metadata(self) -> dict:
