@@ -9,6 +9,7 @@ dependencies = [
     "pymatching>=2.2",
     "pyarrow>=26.0.1",
     "duckdb>=2.0.1",
+    "scipy>=1.18.1",
 ]
 
 [tool.uv]

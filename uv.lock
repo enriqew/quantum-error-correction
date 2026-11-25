@@ -372,6 +372,7 @@ dependencies = [
     { name = "numpy" },
     { name = "pyarrow" },
     { name = "pymatching" },
+    { name = "scipy" },
     { name = "stim" },
 ]
 
@@ -387,6 +388,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.0" },
     { name = "pyarrow", specifier = ">=26.0.1" },
     { name = "pymatching", specifier = ">=2.2" },
+    { name = "scipy", specifier = ">=1.18.1" },
     { name = "stim", specifier = ">=1.14" },
 ]
 

@@ -39,9 +39,12 @@ def test_stderr_covers_the_truth_at_its_nominal_rate():
     assert 0.85 < pulls.std() < 1.15
 
 
-def test_rejects_non_positive_fidelity():
-    with pytest.raises(ValueError):
-        fit_eps([10, 20], [100, 26_000], [50_000, 50_000])
+def test_handles_points_where_the_code_has_stopped_working():
+    # d3-like: ε = 0.7% for 250 rounds leaves fidelity near zero, and sampling can push it below.
+    rng = np.random.default_rng(3)
+    eps = 7e-3
+    est = fit_eps(ROUNDS, rng.binomial(SHOTS, p_logical(eps, ROUNDS)), [SHOTS] * len(ROUNDS))
+    assert abs(est.value - eps) < 4 * est.stderr
 
 
 def test_lambda_from_exact_geometric_suppression():
