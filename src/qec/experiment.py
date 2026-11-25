@@ -91,7 +91,9 @@ class Experiment:
 
     @property
     def rounds(self) -> int:
-        return int(self.metadata["rounds"])
+        """Error correction cycles. The repetition code archive calls them `cycles`."""
+        m = self.metadata
+        return int(m["rounds"] if "rounds" in m else m["cycles"])
 
     @property
     def shots(self) -> int:
@@ -99,7 +101,10 @@ class Experiment:
 
     @property
     def patch(self) -> str:
-        return PurePosixPath(self.path).parts[-3]
+        """`<patch>/<basis>/r<rounds>` in the surface code archive; `<basis>/sample_<nn>` in the
+        repetition code one, where the sample stands in for the patch."""
+        parts = PurePosixPath(self.path).parts
+        return parts[-3] if parts[-1].startswith("r") else parts[-1]
 
     @cached_property
     def circuit(self) -> stim.Circuit:
