@@ -77,9 +77,28 @@ model per code, and the ε3 and ε5 values per decoder in the supplement's Table
 
 ## The repetition code (phase 5)
 
-From the paper, section IV, not yet from the archive (still downloading): distance 29 on the 72-qubit
-processor, 1,000 cycles, 2 × 10⁷ shots split between bit-flip and phase-flip codes, decoded with
-minimum-weight perfect matching. **Λ = 8.4 ± 0.1** fitted over d = 5 to 11 (Λx = 8.27 ± 0.02, Λz =
-8.55 ± 0.02), and an apparent logical error floor near 10⁻¹⁰ from d = 15, attributed to six large
-error bursts in the run. Because the paper decoded it with plain matching, PyMatching should land
-on these figures directly.
+`google_72Q_repetition_code_d29.zip`, 65,033,044,069 bytes, md5 `12c2cc1e5a924c273342b2cb5654394d`,
+equal to the record's (checked 2026-11-25). 2,406 entries.
+
+**Layout:** `<basis>/sample_<nn>/`, 100 samples per basis, acquired one after another. Every sample
+is distance 29, 1,000 cycles, 100,000 shots: 10⁷ shots per basis, 2 × 10⁷ in all, the paper's
+count. Same files per sample as the surface code archive, plus `qubit_order`, the chain's qubits in
+order, in `metadata.json`.
+
+**One decoding pathway**, in all 200 samples: `MWPM_decoder_with_RL_optimized_prior`, minimum-weight
+perfect matching with a prior trained on 10⁴ shots of `X/sample_00` and `Z/sample_00`. Those
+samples are the training data and are treated apart.
+
+**Members are deflate-compressed.** A sample's `detection_events.b8` is 350,700,000 bytes unpacked
+and 116,422,152 in the zip: 200 of them make 70 GB of detection events, more than the archive.
+Reading them sample by sample out of the zip, never unpacked to disk, is required, not a choice.
+
+**Only distance 29 is in the archive.** The paper's Λ = 8.4 ± 0.1 is fitted over d = 5 to 11, and
+its floor near 10⁻¹⁰ appears from d = 15, so the smaller codes come from subsampling the d29 chain:
+a run of consecutive data qubits and the measure qubits between them is a smaller repetition code
+on the same shots. Building those sub-codes, their detection events and their error models is
+phase 5's main work, and how the paper chose its sub-chains is to read in its supplement first.
+
+**From the paper, section IV:** decoded with minimum-weight perfect matching. Λ = 8.4 ± 0.1 over
+d = 5 to 11 (Λx = 8.27 ± 0.02, Λz = 8.55 ± 0.02), an apparent logical error floor near 10⁻¹⁰ from
+d = 15, attributed to six large error bursts in the run.
