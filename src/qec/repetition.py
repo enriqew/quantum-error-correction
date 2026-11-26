@@ -139,3 +139,48 @@ def lambda_repetition(eps: dict[str, dict[int, Estimate]]) -> tuple[Estimate, di
         per_basis[basis] = fit_lambda(d, [by_d[x].value for x in d], [by_d[x].stderr for x in d])
     x, z = per_basis["X"].value, per_basis["Z"].value
     return Estimate((x + z) / 2, abs(x - z) / 2), per_basis
+
+
+def summary(rows: list[dict]) -> dict:
+    """What the page draws: ε per basis and distance, each cut's ε, Λ, and the run in time order.
+
+    A distance with no logical error has no ε, only an upper bound: the ε a single error in all of
+    its shots would have given. Samples were acquired one after another, so per-sample errors are
+    also the code's behaviour over the 5.5 hours of the run.
+    """
+    eps = per_distance(rows)
+    lam, per_basis = lambda_repetition(eps)
+    out: dict = {"distances": list(DISTANCES), "lambda_distances": list(LAMBDA_DISTANCES), "bases": {}}
+    for basis in sorted(eps):
+        mine = [r for r in rows if r["basis"] == basis]
+        cycles = mine[0]["cycles"]
+        by_d: dict = {}
+        for d in DISTANCES:
+            at = [r for r in mine if r["distance"] == d]
+            k, n = sum(r["errors"] for r in at), sum(r["shots"] for r in at)
+            cuts: dict[int, list[int]] = defaultdict(lambda: [0, 0])
+            for r in at:
+                cuts[r["start"]][0] += r["errors"]
+                cuts[r["start"]][1] += r["shots"]
+            by_d[str(d)] = {
+                "eps": [eps[basis][d].value, eps[basis][d].stderr],
+                "errors": k,
+                "shots": n,
+                "bound": eps_from_point(1 / n, cycles) if k == 0 else None,
+                "cuts": [[s, eps_from_point(ce / cn, cycles)] for s, (ce, cn) in sorted(cuts.items())],
+            }
+        samples = sorted({r["path"] for r in mine})
+        out["bases"][basis] = {
+            "samples": len(samples),
+            "cycles": cycles,
+            "by_distance": by_d,
+            "lambda": [per_basis[basis].value, per_basis[basis].stderr],
+            # per sample, in acquisition order: errors at each distance, summed over its cuts
+            "over_time": [
+                [int(p.rsplit("_", 1)[1])]
+                + [sum(r["errors"] for r in mine if r["path"] == p and r["distance"] == d) for d in DISTANCES]
+                for p in samples
+            ],
+        }
+    out["lambda"] = [lam.value, lam.stderr]
+    return out
