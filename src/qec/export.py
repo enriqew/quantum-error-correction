@@ -6,6 +6,7 @@
   threshold.json   ε per distance and Λ for every decoder, and the decay behind each fit
   shots.json       three real distance-7 shots for drawing
   decoding.json    the run: tasks, wall time, CPU, throughput per decoder
+  repetition.json  the 72-qubit repetition code: ε per distance cut from the d29 chain, Λ, the run
   checks.json      every check with its result
 
 Every file carries `schema_version`; the page refuses a version it does not know. Nothing is
@@ -25,8 +26,8 @@ from pathlib import Path
 
 import pyarrow as pa
 
-from qec import analysis, catalog, shots
-from qec.config import ARCHIVE_105Q
+from qec import analysis, catalog, repetition, shots, subcode
+from qec.config import ARCHIVE_105Q, ARCHIVE_REPETITION
 from qec.decode import decode
 from qec.experiment import Source
 from qec.synthetic import threshold_lambdas
@@ -50,13 +51,27 @@ PAPER = {
     },
 }
 
+# Section IV of the paper and its supplement, for the repetition code. Quoted, not checked: the
+# page reports this pipeline's Λ beside them.
+PAPER_REPETITION = {"lambda": (8.4, 0.1), "lambda_x": (8.27, 0.02), "lambda_z": (8.55, 0.02)}
+REPETITION_SAMPLES = 200
+REPETITION_ROWS = len(repetition.DISTANCES[:-1]) * 3 + 1  # three cuts per distance, one at d29
+
 DECODERS = {
     "libra_decoder_with_rl_optimized_prior": ("Libra", "google", "RL optimized"),
     "harmony_decoder_with_rl_optimized_prior": ("Harmony", "google", "RL optimized"),
     "harmony_decoder_with_si1000_prior": ("Harmony", "google", "SI1000"),
-    "correlated_matching_decoder_with_rl_optimized_prior": ("Correlated matching", "google", "RL optimized"),
+    "correlated_matching_decoder_with_rl_optimized_prior": (
+        "Correlated matching",
+        "google",
+        "RL optimized",
+    ),
     "correlated_matching_decoder_with_si1000_prior": ("Correlated matching", "google", "SI1000"),
-    "pymatching_correlated_with_rl_optimized_prior": ("PyMatching, correlated", "pymatching", "RL optimized"),
+    "pymatching_correlated_with_rl_optimized_prior": (
+        "PyMatching, correlated",
+        "pymatching",
+        "RL optimized",
+    ),
     "pymatching_correlated_with_si1000_prior": ("PyMatching, correlated", "pymatching", "SI1000"),
     "pymatching_with_rl_optimized_prior": ("PyMatching", "pymatching", "RL optimized"),
     "pymatching_with_si1000_prior": ("PyMatching", "pymatching", "SI1000"),
@@ -119,6 +134,99 @@ def _decay(cat: pa.Table, errors: pa.Table) -> dict:
     return {pw: dict(v) for pw, v in out.items()}
 
 
+def _repetition(data_dir: Path, checks: Checks, rng: random.Random) -> tuple[dict, dict]:
+    """The repetition code's checks, and its file and manifest entry."""
+    raw = data_dir / "raw" / ARCHIVE_REPETITION
+    decoded = data_dir / "decoded" / raw.stem
+
+    got = md5(raw)
+    checks.add("repetition_md5", got == ARCHIVE_MD5[raw.name], f"{raw.name}: {got}")
+
+    experiments = {e.path: e for e in Source(raw).experiments()}
+    rows, bad, short = [], [], []
+    for path in sorted(experiments):
+        f = decoded / path / "cuts.json"
+        mine = json.loads(f.read_text()) if f.is_file() else []
+        if len(mine) != REPETITION_ROWS:
+            short.append(path)
+        for r in mine:
+            name = subcode.Cut(r["distance"], r["start"]).name
+            data = (decoded / path / f"{name}.b8").read_bytes()
+            if hashlib.sha256(data).hexdigest() != r["sha256"] or len(data) != r["shots"]:
+                bad.append(f"{path} {name}")
+        rows += mine
+    checks.add(
+        "repetition_complete",
+        len(experiments) == REPETITION_SAMPLES and not short and not bad,
+        f"{len(experiments) - len(short)} of {REPETITION_SAMPLES} samples with all {REPETITION_ROWS} "
+        f"cuts, {len(bad)} cuts with a file that does not match its sha256 or its shot count",
+    )
+
+    done = sorted(set(experiments) - set(short))
+    sample = experiments[rng.choice(done)]
+    order = subcode.chain(sample)
+    dets = sample.detection_events()
+    whole = subcode.cut_circuit(sample.circuit, order, subcode.Cut(repetition.FULL, 0))
+    again, flips = subcode.detection_events(sample, whole)
+    same_chain = bool((again == dets).all() and (flips == sample.obs_flips_actual()).all())
+    checks.add(
+        "repetition_whole_chain",
+        same_chain,
+        f"{sample.path}: the whole chain cut and recomputed from raw measurements "
+        + ("equals" if same_chain else "differs from")
+        + " the archive's detection events and observable flips",
+    )
+
+    d = rng.choice(repetition.DISTANCES)
+    cut = rng.choice(repetition.sample_cuts(d))
+    stored = next(
+        r
+        for r in rows
+        if r["path"] == sample.path and (r["distance"], r["start"]) == (d, cut.start)
+    )
+    pred = repetition.decode_cut(sample, order, repetition.noisy_circuit(sample), dets, cut)
+    checks.add(
+        "repetition_deterministic",
+        hashlib.sha256(pred).hexdigest() == stored["sha256"],
+        f"{sample.path} {cut.name} decoded again: "
+        + ("identical" if hashlib.sha256(pred).hexdigest() == stored["sha256"] else "different"),
+    )
+
+    summary = repetition.summary(rows)
+    lams = {b: summary["bases"][b]["lambda"] for b in summary["bases"]}
+    checks.add(
+        "repetition_lambda_above_one",
+        all(v - 3 * e > 1 for v, e in lams.values()),
+        ", ".join(f"Λ{b.lower()} {v:.2f} ± {e:.2f}" for b, (v, e) in sorted(lams.items()))
+        + f" over d = {', '.join(map(str, repetition.LAMBDA_DISTANCES))}",
+    )
+
+    google = defaultdict(lambda: [0, 0])
+    for e in experiments.values():
+        pw = e.pathways()[0]
+        google[e.basis][0] += int((e.obs_flips_predicted(pw) != e.obs_flips_actual()).sum())
+        google[e.basis][1] += e.shots
+    full = str(repetition.FULL)
+    body = {
+        "schema_version": SCHEMA_VERSION,
+        **summary,
+        "full_chain": {
+            b: {
+                "pymatching": [
+                    summary["bases"][b]["by_distance"][full]["errors"],
+                    summary["bases"][b]["by_distance"][full]["shots"],
+                ],
+                "google_mwpm": google[b],
+            }
+            for b in sorted(google)
+        },
+        "cpu_seconds": round(sum(r["seconds"] for r in rows), 1),
+        "decodes": len(rows),
+        "paper": {k: list(v) for k, v in PAPER_REPETITION.items()},
+    }
+    return body, {raw.name: {"bytes": raw.stat().st_size, "md5": got}}
+
+
 def build(data_dir: Path, recheck: int = 6) -> tuple[Checks, dict[str, dict]]:
     checks = Checks()
     raw = data_dir / "raw" / ARCHIVE_105Q
@@ -155,9 +263,13 @@ def build(data_dir: Path, recheck: int = 6) -> tuple[Checks, dict[str, dict]]:
     same = 0
     for r in sample:
         prior = "correlated_matching_decoder_with_" + r["pathway"].split("_with_")[1]
-        again = decode(experiments[r["path"]], prior, r["pathway"].startswith("pymatching_correlated"))
+        again = decode(
+            experiments[r["path"]], prior, r["pathway"].startswith("pymatching_correlated")
+        )
         same += again.sha256 == r["sha256"]
-    checks.add("decode_deterministic", same == recheck, f"{same} of {recheck} random decodes identical")
+    checks.add(
+        "decode_deterministic", same == recheck, f"{same} of {recheck} random decodes identical"
+    )
 
     pm = pa.Table.from_pylist(results)
     errors = _errors_table(cat, google, pm)
@@ -217,8 +329,12 @@ def build(data_dir: Path, recheck: int = 6) -> tuple[Checks, dict[str, dict]]:
         "decay": _decay(cat, errors),
     }
 
+    rep, rep_archive = _repetition(data_dir, checks, rng)
+
     d7 = next(
-        e for e in experiments.values() if e.patch == "d7_at_q6_7" and e.basis == "X" and e.rounds == 10
+        e
+        for e in experiments.values()
+        if e.patch == "d7_at_q6_7" and e.basis == "X" and e.rounds == 10
     )
     shots_file = {"schema_version": SCHEMA_VERSION, **shots.build(d7, decoded)}
 
@@ -239,7 +355,10 @@ def build(data_dir: Path, recheck: int = 6) -> tuple[Checks, dict[str, dict]]:
         "cpu_seconds": round(sum(r["seconds"] for r in results), 1),
         "shots": sum(counts.values()),
         "pathways": {
-            pw: {"shots_per_second": v["shots"] / v["seconds"], "cpu_seconds": round(v["seconds"], 1)}
+            pw: {
+                "shots_per_second": v["shots"] / v["seconds"],
+                "cpu_seconds": round(v["seconds"], 1),
+            }
             for pw, v in by_pw.items()
         },
         "tasks_by_size": [
@@ -253,7 +372,7 @@ def build(data_dir: Path, recheck: int = 6) -> tuple[Checks, dict[str, dict]]:
         "schema_version": SCHEMA_VERSION,
         "record": "https://doi.org/10.5281/zenodo.13273331",
         "paper": "https://doi.org/10.1038/s41586-024-08449-y",
-        "archives": {raw.name: {"bytes": raw.stat().st_size, "md5": got}},
+        "archives": {raw.name: {"bytes": raw.stat().st_size, "md5": got}, **rep_archive},
         "commit": _commit(),
         "credits": CREDITS,
     }
@@ -261,6 +380,7 @@ def build(data_dir: Path, recheck: int = 6) -> tuple[Checks, dict[str, dict]]:
         "threshold": threshold,
         "shots": shots_file,
         "decoding": decoding,
+        "repetition": rep,
         "checks": {"schema_version": SCHEMA_VERSION, "checks": checks.rows},
     }
     return checks, {"manifest": manifest, **files}
@@ -276,7 +396,9 @@ def write(data_dir: Path) -> Path | None:
     out.mkdir(exist_ok=True)
     blobs = {name: json.dumps(body, separators=(",", ":")) for name, body in files.items()}
     files["manifest"]["files"] = {
-        f"{n}.json": hashlib.sha256(b.encode()).hexdigest() for n, b in blobs.items() if n != "manifest"
+        f"{n}.json": hashlib.sha256(b.encode()).hexdigest()
+        for n, b in blobs.items()
+        if n != "manifest"
     }
     blobs["manifest"] = json.dumps(files["manifest"], indent=1)
     for name, blob in blobs.items():
