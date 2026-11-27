@@ -155,7 +155,7 @@ with the prior, the choice of cuts and drift across the run each ruled out
 | 2 | **(changed)** Catalog of both archives as Parquet, and Google's predictions scored. Shots are not copied to Parquet: the decoder reads them packed straight from the zip, and `packed_b8` refuses any file whose size is not shots × bytes per shot | Done 2026-11-25 |
 | 3 | Decode the 105Q archive with PyMatching, both priors, plain and correlated, across processes | Done 2026-11-25: 1,680 decodes, 24 min on 15 processes, 12 random tasks redecoded identically |
 | 4 | Fit `ε_d` and Λ for every pathway, Google's and PyMatching's | Done 2026-11-25: `paper_libra` holds (`tests/test_archive_105q.py`), Λ above 1 for all nine pathways |
-| 5 | Repetition code archive, 65 GB (verified 2026-11-25): sub-codes of d5 to d29 cut from the d29 chain, as the paper did, decoded sample by sample out of the zip | **(changed)** Λ beside the paper's 8.4 ± 0.1, the gap explained or bounded, and the floor near 10⁻¹⁰ seen or its absence explained. Three cuts per distance (start, middle, end), 4,800 decodes per basis pair of 100 samples; running |
+| 5 | Repetition code archive, 65 GB (verified 2026-11-25): sub-codes of d5 to d29 cut from the d29 chain, as the paper did, decoded sample by sample out of the zip | **(changed)** Λ beside the paper's 8.4 ± 0.1, the gap explained or bounded, and the floor near 10⁻¹⁰ seen or its absence explained. Three cuts per distance (start, middle, end), 8,000 decodes over 200 samples; running |
 | 6 | Export, README with results | All section 5 checks hold and the JSON is written |
 
 Long runs are started detached from the terminal, so a closed session does not kill them, and each
