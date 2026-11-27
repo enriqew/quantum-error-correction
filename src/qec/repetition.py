@@ -38,27 +38,37 @@ def sample_cuts(distance: int, full: int = FULL) -> list[subcode.Cut]:
     return [subcode.Cut(distance, s) for s in starts]
 
 
+def decode_cut(exp, order, noisy: stim.Circuit, dets: np.ndarray, cut: subcode.Cut) -> bytes:
+    """One cut's predicted observable flips, packed b8: PyMatching on a column selection of the
+    sample's detection events, with an SI1000 prior from the same cut of the noisy circuit."""
+    cols = subcode.cut_detector_indices(exp.circuit, order, cut)
+    sub = subcode.select_detectors(dets, cols, exp.circuit.num_detectors)
+    dem = subcode.cut_circuit(noisy, order, cut).detector_error_model(decompose_errors=True)
+    matcher = pymatching.Matching.from_detector_error_model(dem)
+    pred = matcher.decode_batch(sub, bit_packed_shots=True, bit_packed_predictions=True)
+    return pred.astype(np.uint8, copy=False).tobytes()
+
+
+def noisy_circuit(exp) -> stim.Circuit:
+    return stim.Circuit(exp.read("circuit_noisy_si1000.stim").decode())
+
+
 def run_sample(archive: str, path: str, out_root: str) -> list[dict]:
     exp = next(e for e in Source(archive).experiments() if e.path == path)
     out = Path(out_root) / path
     out.mkdir(parents=True, exist_ok=True)
     order = subcode.chain(exp)
-    noisy = stim.Circuit(exp.read("circuit_noisy_si1000.stim").decode())
+    noisy = noisy_circuit(exp)
     dets = exp.detection_events()
     flips = subcode.data_qubit_flips(exp)
     rows = []
     for d in DISTANCES:
         for cut in sample_cuts(d):
             start = time.perf_counter()
-            cols = subcode.cut_detector_indices(exp.circuit, order, cut)
-            sub = subcode.select_detectors(dets, cols, exp.circuit.num_detectors)
-            dem = subcode.cut_circuit(noisy, order, cut).detector_error_model(decompose_errors=True)
-            matcher = pymatching.Matching.from_detector_error_model(dem)
-            pred = matcher.decode_batch(sub, bit_packed_shots=True, bit_packed_predictions=True)
-            pred = pred.astype(np.uint8, copy=False)
+            pred = decode_cut(exp, order, noisy, dets, cut)
             actual = flips[:, cut.start + cut.distance - 1]
-            errors = int(np.count_nonzero(unpack_b8(pred.tobytes(), exp.shots, 1)[:, 0] != actual))
-            (out / f"{cut.name}.b8").write_bytes(pred.tobytes())
+            errors = int(np.count_nonzero(unpack_b8(pred, exp.shots, 1)[:, 0] != actual))
+            (out / f"{cut.name}.b8").write_bytes(pred)
             rows.append(
                 {
                     "path": path,
@@ -69,7 +79,7 @@ def run_sample(archive: str, path: str, out_root: str) -> list[dict]:
                     "shots": exp.shots,
                     "cycles": exp.rounds,
                     "seconds": round(time.perf_counter() - start, 3),
-                    "sha256": hashlib.sha256(pred.tobytes()).hexdigest(),
+                    "sha256": hashlib.sha256(pred).hexdigest(),
                 }
             )
     (out / "cuts.json").write_text(json.dumps(rows))
@@ -84,7 +94,9 @@ def run(archive: Path, data_dir: Path, workers: int | None = None) -> Path:
     log.parent.mkdir(parents=True, exist_ok=True)
     workers = workers or max(1, (os.cpu_count() or 2) - 1)
     with log.open("a") as fh:
-        fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} start {len(todo)} samples, {workers} workers\n")
+        fh.write(
+            f"{time.strftime('%Y-%m-%dT%H:%M:%S')} start {len(todo)} samples, {workers} workers\n"
+        )
         fh.flush()
         with ProcessPoolExecutor(max_workers=workers) as pool:
             futures = {pool.submit(run_sample, str(archive), p, str(out_root)): p for p in todo}
@@ -150,7 +162,11 @@ def summary(rows: list[dict]) -> dict:
     """
     eps = per_distance(rows)
     lam, per_basis = lambda_repetition(eps)
-    out: dict = {"distances": list(DISTANCES), "lambda_distances": list(LAMBDA_DISTANCES), "bases": {}}
+    out: dict = {
+        "distances": list(DISTANCES),
+        "lambda_distances": list(LAMBDA_DISTANCES),
+        "bases": {},
+    }
     for basis in sorted(eps):
         mine = [r for r in rows if r["basis"] == basis]
         cycles = mine[0]["cycles"]
@@ -167,7 +183,9 @@ def summary(rows: list[dict]) -> dict:
                 "errors": k,
                 "shots": n,
                 "bound": eps_from_point(1 / n, cycles) if k == 0 else None,
-                "cuts": [[s, eps_from_point(ce / cn, cycles)] for s, (ce, cn) in sorted(cuts.items())],
+                "cuts": [
+                    [s, eps_from_point(ce / cn, cycles)] for s, (ce, cn) in sorted(cuts.items())
+                ],
             }
         samples = sorted({r["path"] for r in mine})
         out["bases"][basis] = {
@@ -178,7 +196,10 @@ def summary(rows: list[dict]) -> dict:
             # per sample, in acquisition order: errors at each distance, summed over its cuts
             "over_time": [
                 [int(p.rsplit("_", 1)[1])]
-                + [sum(r["errors"] for r in mine if r["path"] == p and r["distance"] == d) for d in DISTANCES]
+                + [
+                    sum(r["errors"] for r in mine if r["path"] == p and r["distance"] == d)
+                    for d in DISTANCES
+                ]
                 for p in samples
             ],
         }
