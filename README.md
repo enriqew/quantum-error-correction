@@ -4,7 +4,34 @@ Google Quantum AI's surface code and repetition code experiments, decoded from t
 shots with an open decoder (PyMatching), to rebuild the curve of logical error against code
 distance and compare it with the paper's figures.
 
-Work in progress: see `docs/PLAN.md`.
+The plan, the checks and the status of each phase are in `docs/PLAN.md`.
+
+## Results
+
+**Surface code, 105-qubit Willow, distances 3, 5 and 7.** Scored and fitted with the paper's
+procedure (a weighted line on the logarithm of the logical fidelity, its uncertainty widened by the
+residuals), Libra's own predictions give the supplement's Table S1 to every published digit:
+
+| | ε3 (× 10⁻³) | ε5 | ε7 | Λ |
+|---|---|---|---|---|
+| Table S1 | 7.12 ± 0.06 | 3.49 ± 0.04 | 1.71 ± 0.03 | 2.04 ± 0.02 |
+| This pipeline | 7.116 ± 0.063 | 3.494 ± 0.040 | 1.711 ± 0.034 | 2.038 ± 0.020 |
+
+PyMatching decoded all 21 million shots with each of Google's two error models, plain and
+correlated. With the RL optimized model, correlated PyMatching gives ε7 = 0.221%, against 0.209%
+for Google's correlated matching on the same model; plain PyMatching gives 0.425% and Λ = 1.52.
+Every decoder is below threshold. The paper's headline, ε7 = 0.143%, comes from a neural network
+decoder whose predictions are not in the archive, so it is not reproduced here. Every decoder and
+model: `docs/RESULTS_105Q.md`.
+
+**Repetition code, distance 29.** Codes of distance 3 to 29 are cut out of the 29-qubit chain,
+three cuts per distance, and decoded with PyMatching: 8,000 decodes, 199 hours of CPU. Cutting the
+whole chain gives back the archive's detection events and logical flips bit for bit. Λ over
+distances 5 to 11 comes out at 7.63 ± 0.21 (X 7.84, Z 7.42), below the paper's 8.4 ± 0.1 (X 8.27,
+Z 8.55). The error model, the choice of cuts and device drift were tested and ruled out
+(`docs/REPETITION_LAMBDA.md`); what remains is Google's decoder, whose predictions ship for the full
+chain only. The floor the paper reports is there: from distance 21 to 29 the X basis fails a
+handful of times in 30 million shots, around 10⁻¹⁰ per cycle.
 
 ## Running it
 
