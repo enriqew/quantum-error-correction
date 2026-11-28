@@ -52,7 +52,9 @@ def cut_circuit(circuit: stim.Circuit, order: list[tuple[int, int]], cut: Cut) -
     qubits = order[2 * cut.start : 2 * (cut.start + cut.distance) - 1]
     keep = set(qubits)
     obs_xy = qubits[-1]
-    index_of = {tuple(int(v) for v in xy): q for q, xy in circuit.get_final_qubit_coordinates().items()}
+    index_of = {
+        tuple(int(v) for v in xy): q for q, xy in circuit.get_final_qubit_coordinates().items()
+    }
     obs_qubit = index_of[obs_xy]
 
     out = stim.Circuit()
@@ -89,7 +91,9 @@ def detection_events(exp: Experiment, sub: stim.Circuit) -> tuple[np.ndarray, np
     return dets, flips
 
 
-def cut_detector_indices(circuit: stim.Circuit, order: list[tuple[int, int]], cut: Cut) -> np.ndarray:
+def cut_detector_indices(
+    circuit: stim.Circuit, order: list[tuple[int, int]], cut: Cut
+) -> np.ndarray:
     """Indices, in the full circuit, of the detectors a cut keeps (in the same order)."""
     keep = set(order[2 * cut.start : 2 * (cut.start + cut.distance) - 1])
     kept, index = [], 0
@@ -111,7 +115,9 @@ def data_qubit_flips(exp: Experiment) -> np.ndarray:
     circuit = exp.circuit
     order = chain(exp)
     data = order[0::2]
-    index_of = {tuple(int(v) for v in xy): q for q, xy in circuit.get_final_qubit_coordinates().items()}
+    index_of = {
+        tuple(int(v) for v in xy): q for q, xy in circuit.get_final_qubit_coordinates().items()
+    }
     out = stim.Circuit()
     last_m: list[int] | None = None
     for inst in circuit.flattened():

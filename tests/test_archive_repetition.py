@@ -13,7 +13,9 @@ from qec.config import ARCHIVE_REPETITION, raw_archive
 from qec.experiment import Source
 
 archive = raw_archive(ARCHIVE_REPETITION)
-pytestmark = pytest.mark.skipif(archive is None, reason="repetition archive not under QEC_DATA_DIR/raw")
+pytestmark = pytest.mark.skipif(
+    archive is None, reason="repetition archive not under QEC_DATA_DIR/raw"
+)
 
 
 @pytest.fixture(scope="module")

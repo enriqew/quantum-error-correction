@@ -51,7 +51,9 @@ class Source:
         return (self.path / name).read_bytes()
 
     def experiments(self) -> list[Experiment]:
-        dirs = sorted(str(PurePosixPath(n).parent) for n in self.names() if n.endswith("/metadata.json"))
+        dirs = sorted(
+            str(PurePosixPath(n).parent) for n in self.names() if n.endswith("/metadata.json")
+        )
         return [Experiment(self, d) for d in dirs]
 
 
@@ -124,7 +126,7 @@ class Experiment:
     def pathways(self) -> list[str]:
         prefix = f"{self.path}/decoding_results/"
         return sorted(
-            {n[len(prefix):].split("/")[0] for n in self.source.names() if n.startswith(prefix)}
+            {n[len(prefix) :].split("/")[0] for n in self.source.names() if n.startswith(prefix)}
         )
 
     def error_model(self, pathway: str) -> stim.DetectorErrorModel:

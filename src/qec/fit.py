@@ -28,7 +28,9 @@ def eps_from_point(p_logical: float, rounds: int) -> float:
     return 0.5 * (1.0 - (1.0 - 2.0 * p_logical) ** (1.0 / rounds))
 
 
-def _weighted_line(x: np.ndarray, y: np.ndarray, sigma: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _weighted_line(
+    x: np.ndarray, y: np.ndarray, sigma: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
     """Least squares y = a + b x with known per-point sigma. Returns ([a, b], covariance)."""
     w = 1.0 / sigma**2
     design = np.column_stack([np.ones_like(x), x])

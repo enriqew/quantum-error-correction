@@ -82,7 +82,9 @@ def run(archive: Path, data_dir: Path, priors=SURFACE_PRIORS, workers: int | Non
     log.parent.mkdir(parents=True, exist_ok=True)
     workers = workers or max(1, (os.cpu_count() or 2) - 1)
     with log.open("a") as fh:
-        fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} start {len(todo)} tasks, {workers} workers\n")
+        fh.write(
+            f"{time.strftime('%Y-%m-%dT%H:%M:%S')} start {len(todo)} tasks, {workers} workers\n"
+        )
         fh.flush()
         with ProcessPoolExecutor(max_workers=workers) as pool:
             futures = {pool.submit(run_task, t, str(out_root)): t for t in todo}
